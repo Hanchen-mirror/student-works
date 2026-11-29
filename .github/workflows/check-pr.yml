@@ -1,0 +1,58 @@
+name: Check PR
+
+# pull_request_target runs this file from main, so a PR cannot edit the check
+# to pass itself. The PR's files are only read with git, never executed.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  links-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch PR head
+        run: git fetch --no-tags origin "pull/${{ github.event.pull_request.number }}/head:pr-head"
+
+      - name: Check changed files and lines
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          mapfile -t changes < <(git diff --name-status "$BASE"...pr-head)
+          [ "${#changes[@]}" -eq 1 ] || fail "一个 PR 只能改一个文件（你所在那一期的列表）。这次改了 ${#changes[@]} 个：${changes[*]}"
+
+          status=$(cut -f1 <<<"${changes[0]}")
+          file=$(cut -f2 <<<"${changes[0]}")
+          [ "$status" = "M" ] || fail "不能新建、删除或重命名文件，只能修改已有的期次列表。"
+          [[ "$file" =~ ^cohorts/AGENT[0-9]{4}-[0-9]{2}\.md$ ]] || fail "只能改 cohorts/ 下的期次列表，不能改 $file。"
+
+          cohort=$(basename "$file" .md)
+          [[ "$TITLE" == "$cohort: "* ]] || fail "PR 标题要以 \"$cohort: \" 开头，后面写作品名。"
+
+          # Every changed line must be a table row; header, separator and intro stay untouched.
+          git diff -U0 "$BASE"...pr-head -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' > changed.txt || true
+          [ -s changed.txt ] || fail "没有改动任何行。"
+          while IFS= read -r line; do
+            row="${line:1}"
+            [[ "$row" == "| "* ]] || fail "只能改表格里的行，不能改说明文字：$row"
+            [[ "$row" != "| 作品 |"* && "$row" != "| --- |"* ]] || fail "不能改表头。"
+            if [[ "$line" == +* ]]; then
+              cols=$(awk -F'|' '{print NF-2}' <<<"$row")
+              [ "$cols" -eq 5 ] || fail "每行要正好 5 列（作品 | 作者 | 简介 | 仓库 | 演示），这一行有 $cols 列：$row"
+              grep -qE '\[@[^]]+\]\(https://github\.com/[^)]+\)' <<<"$row" || fail "作者一格要写成 [@用户名](https://github.com/用户名)：$row"
+              grep -qE '\[仓库\]\(https?://[^)]+\)' <<<"$row" || fail "仓库一格要写成 [仓库](链接)：$row"
+            fi
+          done < changed.txt
+
+          echo "通过：只改了 $file 里的表格行。"
