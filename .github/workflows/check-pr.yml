@@ -40,9 +40,10 @@ jobs:
           cohort=$(basename "$file" .md)
           [[ "$TITLE" == "$cohort: "* ]] || fail "PR 标题要以 \"$cohort: \" 开头，后面写作品名。"
 
+          tmp=$(mktemp)
           # Every changed line must be a table row; header, separator and intro stay untouched.
-          git diff -U0 "$BASE"...pr-head -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' > changed.txt || true
-          [ -s changed.txt ] || fail "没有改动任何行。"
+          git diff -U0 "$BASE"...pr-head -- "$file" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' > "$tmp" || true
+          [ -s "$tmp" ] || fail "没有改动任何行。"
           while IFS= read -r line; do
             row="${line:1}"
             [[ "$row" == "| "* ]] || fail "只能改表格里的行，不能改说明文字：$row"
@@ -53,6 +54,6 @@ jobs:
               grep -qE '\[@[^]]+\]\(https://github\.com/[^)]+\)' <<<"$row" || fail "作者一格要写成 [@用户名](https://github.com/用户名)：$row"
               grep -qE '\[仓库\]\(https?://[^)]+\)' <<<"$row" || fail "仓库一格要写成 [仓库](链接)：$row"
             fi
-          done < changed.txt
+          done < "$tmp"
 
           echo "通过：只改了 $file 里的表格行。"
