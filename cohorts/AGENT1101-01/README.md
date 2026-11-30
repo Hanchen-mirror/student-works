@@ -6,3 +6,4 @@
 
 | 作品 | 作者 | 一句话简介 | 仓库 | 演示 | 学员页 |
 | --- | --- | --- | --- | --- | --- |
+| SimuSub | [@Hanchen-mirror](https://github.com/Hanchen-mirror) | 为 Mac 用户提供字幕同传、直播录制与剪辑 | [仓库](https://github.com/Hanchen-mirror/SimuSub) | — | [学员页](Hanchen-mirror.md) |
